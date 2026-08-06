@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"net/http"
 	"os"
@@ -16,6 +17,15 @@ import (
 // @BasePath /api/v2
 
 func main() {
+	serveMode := flag.Bool("serve", false, "启动 HTTP 服务（用于人工浏览 UI）")
+	addr := flag.String("addr", ":8081", "监听地址")
+	flag.Parse()
+
+	if *serveMode {
+		serve(*addr)
+		return
+	}
+
 	if !runVerification(os.Stdout) {
 		os.Exit(1)
 	}
