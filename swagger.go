@@ -1,5 +1,5 @@
-// Package qingfeng provides a beautiful Swagger UI replacement for Go web frameworks
-// 青锋 - 青出于蓝，锋芒毕露
+// Package goswagger provides a beautiful Swagger UI replacement for Go web frameworks
+
 //
 // 特性:
 //   - 内置 OpenAPI 3.0 文档生成器，零外部依赖
@@ -7,7 +7,7 @@
 //   - 多主题支持（default, minimal, modern）
 //   - 在线调试、深色模式、多环境切换
 //   - 兼容所有 Go Web 框架（Gin, Echo, Fiber, Chi 等）
-package qingfeng
+package goswagger
 
 import (
 	"embed"
@@ -21,7 +21,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Version is the current version of QingFeng
+// Version is the current version of GoSwagger
 const Version = "1.7.0"
 
 //go:embed ui/default/* ui/minimal/* ui/modern/* ui/assets/css/* ui/assets/webfonts/*
@@ -58,8 +58,8 @@ type Environment struct {
 	BaseURL string `json:"baseUrl"`
 }
 
-// Config holds the configuration for QingFeng UI
-// 青锋配置
+// Config holds the configuration for GoSwagger UI
+// GoSwagger 配置
 type Config struct {
 	// Title of the API documentation (API 文档标题)
 	Title string
@@ -114,7 +114,7 @@ type Config struct {
 func DefaultConfig() Config {
 	return Config{
 		Title:       "API Documentation",
-		Description: "API Documentation powered by QingFeng (青锋)",
+		Description: "API Documentation powered by GoSwagger",
 		Version:     "1.0.0",
 		BasePath:    "/doc",
 		EnableDebug: true,
@@ -122,7 +122,7 @@ func DefaultConfig() Config {
 	}
 }
 
-// Handler returns a Gin handler for QingFeng UI
+// Handler returns a Gin handler for GoSwagger UI
 // 返回 Gin 框架的 handler，内部调用 HTTPHandler
 func Handler(cfg Config) gin.HandlerFunc {
 	httpHandler := HTTPHandler(cfg)
@@ -132,7 +132,7 @@ func Handler(cfg Config) gin.HandlerFunc {
 	}
 }
 
-// RegisterRoutes registers QingFeng routes to a Gin router group
+// RegisterRoutes registers GoSwagger routes to a Gin router group
 func RegisterRoutes(router *gin.RouterGroup, cfg Config) {
 	handler := Handler(cfg)
 	router.GET("/*filepath", handler)
@@ -142,10 +142,10 @@ func RegisterRoutes(router *gin.RouterGroup, cfg Config) {
 // 返回标准 http.Handler，可用于任何 Go Web 框架
 //
 // 使用示例:
-//   - 标准库: http.Handle("/doc/", qingfeng.HTTPHandler(cfg))
-//   - Echo: e.GET("/doc/*", echo.WrapHandler(qingfeng.HTTPHandler(cfg)))
-//   - Fiber: app.Use("/doc", adaptor.HTTPHandler(qingfeng.HTTPHandler(cfg)))
-//   - Chi: r.Handle("/doc/*", qingfeng.HTTPHandler(cfg))
+//   - 标准库: http.Handle("/doc/", goswagger.HTTPHandler(cfg))
+//   - Echo: e.GET("/doc/*", echo.WrapHandler(goswagger.HTTPHandler(cfg)))
+//   - Fiber: app.Use("/doc", adaptor.HTTPHandler(goswagger.HTTPHandler(cfg)))
+//   - Chi: r.Handle("/doc/*", goswagger.HTTPHandler(cfg))
 func HTTPHandler(cfg Config) http.Handler {
 	if cfg.BasePath == "" {
 		cfg.BasePath = "/doc"
@@ -173,7 +173,7 @@ func HTTPHandler(cfg Config) http.Handler {
 		if converted, err := convertSwagger2ToOpenAPI3(specJSON); err == nil {
 			specJSON = converted
 		} else {
-			log.Printf("[QingFeng] 警告: Swagger 2.0 转 OpenAPI 3 失败，按原格式提供: %v", err)
+			log.Printf("[GoSwagger] 警告: Swagger 2.0 转 OpenAPI 3 失败，按原格式提供: %v", err)
 		}
 	}
 
@@ -212,7 +212,7 @@ func HTTPHandler(cfg Config) http.Handler {
 		"globalHeaders":   cfg.GlobalHeaders,
 		"defaultTheme":    defaultTheme,
 		"themes":          []string{"default", "minimal", "modern"},
-		"qingfengVersion": Version,
+		"goswaggerVersion": Version,
 		"logo":            cfg.Logo,
 		"logoLink":        cfg.LogoLink,
 		"environments":    cfg.Environments,

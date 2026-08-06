@@ -1,4 +1,4 @@
-module github.com/chenzikun/swagger-go
+module github.com/chenzikun/go-swagger
 
 go 1.22
 

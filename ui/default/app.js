@@ -1,6 +1,6 @@
-// QingFeng Swagger Frontend Application
+// GoSwagger Frontend Application
 // 版本号从后端注入
-let QINGFENG_VERSION = '1.7.0';
+let VERSION = '1.7.0';
 
 let swaggerData = null;
 let currentApi = null;
@@ -31,7 +31,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 function displayVersion() {
     const footer = document.querySelector('aside > div:last-child');
     if (footer) {
-        footer.innerHTML = `Powered by <a href="https://github.com/buyfakett/qingfeng" target="_blank" class="text-blue-500 hover:underline">buyfakett</a> · v${QINGFENG_VERSION}`;
+        footer.innerHTML = `Powered by <a href="https://github.com/chenzikun/go-swagger" target="_blank" class="text-blue-500 hover:underline">chenzikun</a> · v${VERSION}`;
     }
 }
 
@@ -62,8 +62,8 @@ async function loadConfig() {
         document.title = config.title || 'API Documentation';
         
         // 注入版本号
-        if (config.qingfengVersion) {
-            QINGFENG_VERSION = config.qingfengVersion;
+        if (config.goswaggerVersion) {
+            VERSION = config.goswaggerVersion;
         }
         
         // 加载自定义 Logo
@@ -79,7 +79,7 @@ async function loadConfig() {
         }
         
         // 检查本地存储是否有主题设置
-        const savedDarkMode = localStorage.getItem('qingfeng_dark_mode');
+        const savedDarkMode = localStorage.getItem('goswagger_dark_mode');
         if (savedDarkMode === null) {
             // 本地存储没有值，使用配置文件的值作为初始值
             isDarkMode = config.darkMode || false;
@@ -255,14 +255,14 @@ function isOpenAPI3() {
 // 保存当前环境到 storage
 function saveCurrentEnvToStorage() {
     try {
-        localStorage.setItem('qingfeng_current_env', currentEnvIndex.toString());
+        localStorage.setItem('goswagger_current_env', currentEnvIndex.toString());
     } catch (e) {}
 }
 
 // 从 storage 加载当前环境
 function loadCurrentEnvFromStorage() {
     try {
-        const saved = localStorage.getItem('qingfeng_current_env');
+        const saved = localStorage.getItem('goswagger_current_env');
         if (saved !== null) {
             const index = parseInt(saved);
             if (index >= 0 && index < environments.length) {
@@ -466,16 +466,16 @@ function toggleGroup(el) {
 // 保存分组折叠状态
 function saveGroupState(tagName, isExpanded) {
     try {
-        const states = JSON.parse(sessionStorage.getItem('qingfeng_group_states') || '{}');
+        const states = JSON.parse(sessionStorage.getItem('goswagger_group_states') || '{}');
         states[tagName] = isExpanded;
-        sessionStorage.setItem('qingfeng_group_states', JSON.stringify(states));
+        sessionStorage.setItem('goswagger_group_states', JSON.stringify(states));
     } catch (e) {}
 }
 
 // 获取分组折叠状态
 function getGroupState(tagName) {
     try {
-        const states = JSON.parse(sessionStorage.getItem('qingfeng_group_states') || '{}');
+        const states = JSON.parse(sessionStorage.getItem('goswagger_group_states') || '{}');
         return states[tagName] !== false; // 默认展开
     } catch (e) {
         return true;
@@ -1253,7 +1253,7 @@ function syncJsonToFields() {
 // ==================== 调试数据持久化 ====================
 
 function getDebugStorageKey(path, method) {
-    return `qingfeng_debug_${method}_${path}`;
+    return `goswagger_debug_${method}_${path}`;
 }
 
 function getDebugData(path, method) {
@@ -1316,14 +1316,14 @@ function saveDebugBody(value) {
 
 function loadBodyTemplates() {
     try {
-        const saved = localStorage.getItem('qingfeng_body_templates');
+        const saved = localStorage.getItem('goswagger_body_templates');
         if (saved) bodyTemplates = JSON.parse(saved);
     } catch (e) {}
 }
 
 function saveBodyTemplates() {
     try {
-        localStorage.setItem('qingfeng_body_templates', JSON.stringify(bodyTemplates));
+        localStorage.setItem('goswagger_body_templates', JSON.stringify(bodyTemplates));
     } catch (e) {}
 }
 
@@ -1443,7 +1443,7 @@ function renderGlobalHeaders() {
 
 function loadGlobalHeadersFromStorage() {
     try {
-        const saved = localStorage.getItem('qingfeng_global_headers');
+        const saved = localStorage.getItem('goswagger_global_headers');
         if (saved) {
             globalHeaders = JSON.parse(saved);
         } else if (config.globalHeaders?.length > 0) {
@@ -1457,7 +1457,7 @@ function loadGlobalHeadersFromStorage() {
 
 function saveGlobalHeadersToStorage() {
     try {
-        localStorage.setItem('qingfeng_global_headers', JSON.stringify(globalHeaders));
+        localStorage.setItem('goswagger_global_headers', JSON.stringify(globalHeaders));
     } catch (e) {}
 }
 
@@ -1595,7 +1595,7 @@ function isValidHeaderKey(key) {
 
 function loadTokenExtractRulesFromStorage() {
     try {
-        const saved = localStorage.getItem('qingfeng_token_rules');
+        const saved = localStorage.getItem('goswagger_token_rules');
         if (saved) tokenExtractRules = JSON.parse(saved);
         updateTokenRulesCount();
     } catch (e) {}
@@ -1603,7 +1603,7 @@ function loadTokenExtractRulesFromStorage() {
 
 function saveTokenExtractRulesToStorage() {
     try {
-        localStorage.setItem('qingfeng_token_rules', JSON.stringify(tokenExtractRules));
+        localStorage.setItem('goswagger_token_rules', JSON.stringify(tokenExtractRules));
     } catch (e) {}
 }
 
@@ -2360,8 +2360,8 @@ function toggleTheme() {
 
 function loadThemeFromStorage() {
     try {
-        const savedDarkMode = localStorage.getItem('qingfeng_dark_mode');
-        const savedThemeColor = localStorage.getItem('qingfeng_theme_color');
+        const savedDarkMode = localStorage.getItem('goswagger_dark_mode');
+        const savedThemeColor = localStorage.getItem('goswagger_theme_color');
         
         if (savedDarkMode !== null) isDarkMode = savedDarkMode === 'true';
         if (savedThemeColor) currentThemeColor = savedThemeColor;
@@ -2371,8 +2371,8 @@ function loadThemeFromStorage() {
 
 function saveThemeToStorage() {
     try {
-        localStorage.setItem('qingfeng_dark_mode', isDarkMode);
-        localStorage.setItem('qingfeng_theme_color', currentThemeColor);
+        localStorage.setItem('goswagger_dark_mode', isDarkMode);
+        localStorage.setItem('goswagger_theme_color', currentThemeColor);
     } catch (e) {}
 }
 
@@ -2411,7 +2411,7 @@ function setThemeColor(color) {
 
 function loadUIThemeFromStorage() {
     try {
-        const savedUITheme = localStorage.getItem('qingfeng_ui_theme');
+        const savedUITheme = localStorage.getItem('goswagger_ui_theme');
         if (savedUITheme && savedUITheme !== getCurrentUITheme()) {
             // 如果保存的主题和当前不一致，跳转
             const currentUrl = new URL(window.location.href);
@@ -2445,7 +2445,7 @@ function getCurrentUITheme() {
 
 function switchUITheme(theme) {
     // 保存到 localStorage
-    localStorage.setItem('qingfeng_ui_theme', theme);
+    localStorage.setItem('goswagger_ui_theme', theme);
     const currentUrl = new URL(window.location.href);
     currentUrl.searchParams.set('theme', theme);
     window.location.href = currentUrl.toString();

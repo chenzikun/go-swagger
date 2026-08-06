@@ -27,10 +27,11 @@ Thumbs.db
 # Build
 
 build/
-node_modules/
+ui/node_modules/
 
 # Generated swagger docs
 example/docs/
+verify/docs/
 
 # Personal scripts
 sync.sh

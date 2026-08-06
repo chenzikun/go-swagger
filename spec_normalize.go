@@ -1,4 +1,4 @@
-package qingfeng
+package goswagger
 
 import (
 	"encoding/json"
@@ -32,7 +32,7 @@ func normalizeSpec(data []byte, cfg generatorConfig) []byte {
 	normalizeFileTypes(spec["components"])
 
 	if len(collided) > 0 {
-		log.Printf("[QingFeng] 警告: 泛型组合 schema 名称碰撞 %v，"+
+		log.Printf("[GoSwagger] 警告: 泛型组合 schema 名称碰撞 %v，"+
 			"生成器无法区分各响应的内部类型，已移除误导性引用。"+
 			"建议改用具名响应类型（如 ArticleListResponse）替代 Envelope{data=X}",
 			collided)

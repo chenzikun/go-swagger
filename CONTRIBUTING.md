@@ -1,12 +1,12 @@
 # 贡献指南
 
-感谢你对青峰 Swagger 的关注！我们欢迎任何形式的贡献。
+感谢你对GoSwagger Swagger 的关注！我们欢迎任何形式的贡献。
 
 ## 如何贡献
 
 ### 报告 Bug
 
-如果你发现了 Bug，请在 [GitHub Issues](https://github.com/buyfakett/qingfeng/issues) 中提交，并包含：
+如果你发现了 Bug，请在 [GitHub Issues](https://github.com/chenzikun/go-swagger/issues) 中提交，并包含：
 
 - 问题描述
 - 复现步骤
@@ -75,8 +75,8 @@ docs: 更新 README 添加移动端截图
 
 ```bash
 # 克隆仓库
-git clone https://github.com/buyfakett/qingfeng.git
-cd qingfeng
+git clone https://github.com/chenzikun/go-swagger.git
+cd go-swagger
 
 # 运行示例
 cd example
@@ -88,8 +88,8 @@ go run main.go
 ### 项目结构
 
 ```
-QingFeng/
-├── qingfeng.go      # 主要代码
+GoSwagger/
+├── go-swagger.go      # 主要代码
 ├── ui/              # 前端 UI
 │   ├── default/     # 默认主题
 │   ├── minimal/     # 简约主题

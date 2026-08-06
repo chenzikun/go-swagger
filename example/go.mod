@@ -3,7 +3,7 @@ module example
 go 1.22
 
 require (
-	github.com/buyfakett/qingfeng v0.0.0
+	github.com/chenzikun/go-swagger v0.0.0
 	github.com/gin-gonic/gin v1.10.1
 )
 
@@ -47,4 +47,4 @@ require (
 	sigs.k8s.io/yaml v1.4.0 // indirect
 )
 
-replace github.com/buyfakett/qingfeng => ../
+replace github.com/chenzikun/go-swagger => ../

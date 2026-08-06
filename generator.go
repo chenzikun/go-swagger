@@ -1,5 +1,5 @@
-// Package qingfeng provides a beautiful Swagger UI replacement for Go web frameworks
-package qingfeng
+// Package goswagger provides a beautiful Swagger UI replacement for Go web frameworks
+package goswagger
 
 import (
 	"encoding/json"
@@ -64,7 +64,7 @@ func generateSpec(cfg Config) ([]byte, error) {
 
 // runBuiltinGenerator 运行内置的 swag 生成器
 func runBuiltinGenerator(cfg generatorConfig) ([]byte, error) {
-	log.Println("[QingFeng] 正在生成 API 文档...")
+	log.Println("[GoSwagger] 正在生成 API 文档...")
 
 	// 确保输出目录存在
 	if err := os.MkdirAll(cfg.OutputDir, 0755); err != nil {
@@ -117,11 +117,11 @@ func runBuiltinGenerator(cfg generatorConfig) ([]byte, error) {
 
 		// 落盘的也必须是修正后的版本，否则提交 docs/ 或拿它做代码生成的人会拿到坏文档
 		if err := os.WriteFile(specPath, data, 0644); err != nil {
-			log.Printf("[QingFeng] 警告: 修正后的文档回写失败，%s 仍是生成器原始输出: %v", specPath, err)
+			log.Printf("[GoSwagger] 警告: 修正后的文档回写失败，%s 仍是生成器原始输出: %v", specPath, err)
 		}
 	}
 
-	log.Printf("[QingFeng] API 文档生成成功: %s\n", specPath)
+	log.Printf("[GoSwagger] API 文档生成成功: %s\n", specPath)
 	return data, nil
 }
 

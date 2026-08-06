@@ -10,11 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	qingfeng "github.com/buyfakett/qingfeng"
+	goswagger "github.com/chenzikun/go-swagger"
 	"github.com/gin-gonic/gin"
 )
 
-// runVerification 依次验证青锋的文档生成与 UI 托管能力，返回是否全部通过。
+// runVerification 依次验证GoSwagger的文档生成与 UI 托管能力，返回是否全部通过。
 //
 // 检查分三类：
 //   - PASS/FAIL：当前可用的能力，作为回归基线
@@ -22,14 +22,14 @@ import (
 //   - FIXED：BUG 检查意外通过，说明缺陷已修复，应把该检查升级为 PASS/FAIL
 func runVerification(out io.Writer) bool {
 	if _, err := os.Stat("main.go"); err != nil {
-		fmt.Fprintln(out, "请在 example2 目录下运行（内置生成器需要读取当前目录的源码）")
+		fmt.Fprintln(out, "请在 verify 目录下运行（内置生成器需要读取当前目录的源码）")
 		return false
 	}
 
 	r := &report{w: out}
 
 	// 生成一次即复用：HTTPHandler 在构造时就会跑内置生成器
-	handler := qingfeng.HTTPHandler(docConfig())
+	handler := goswagger.HTTPHandler(docConfig())
 	spec, err := fetchSpec(handler, "/doc/openapi.json")
 	if err != nil {
 		fmt.Fprintln(out, "内置生成器未产出可解析的文档:", err)
@@ -501,7 +501,7 @@ func checkUI(r *report, handler http.Handler) {
 
 func checkConfigAndSources(r *report, spec map[string]interface{}) {
 	r.check("config.json 下发全部前端配置项", func() error {
-		handler := qingfeng.HTTPHandler(withDocJSON(docConfig(), spec))
+		handler := goswagger.HTTPHandler(withDocJSON(docConfig(), spec))
 		rec := get(handler, "/doc/config.json")
 		if rec.Code != http.StatusOK {
 			return fmt.Errorf("返回 %d", rec.Code)
@@ -523,8 +523,8 @@ func checkConfigAndSources(r *report, spec map[string]interface{}) {
 		if got["persistParams"] != false {
 			return fmt.Errorf("persistParams = %v，期望 false", got["persistParams"])
 		}
-		if got["qingfengVersion"] != qingfeng.Version {
-			return fmt.Errorf("qingfengVersion = %v，期望 %s", got["qingfengVersion"], qingfeng.Version)
+		if got["goswaggerVersion"] != goswagger.Version {
+			return fmt.Errorf("goswaggerVersion = %v，期望 %s", got["goswaggerVersion"], goswagger.Version)
 		}
 		if got["logo"] != cfg.Logo || got["logoLink"] != cfg.LogoLink {
 			return fmt.Errorf("logo/logoLink 未下发")
@@ -545,7 +545,7 @@ func checkConfigAndSources(r *report, spec map[string]interface{}) {
 	})
 
 	r.check("PersistParams 未设置时默认为 true", func() error {
-		handler := qingfeng.HTTPHandler(qingfeng.Config{BasePath: "/doc", DocJSON: []byte("{}")})
+		handler := goswagger.HTTPHandler(goswagger.Config{BasePath: "/doc", DocJSON: []byte("{}")})
 		var got map[string]interface{}
 		if err := json.Unmarshal(get(handler, "/doc/config.json").Body.Bytes(), &got); err != nil {
 			return err
@@ -557,13 +557,13 @@ func checkConfigAndSources(r *report, spec map[string]interface{}) {
 	})
 
 	r.check("DocJSON 优先于 DocPath", func() error {
-		path := filepath.Join(os.TempDir(), "qingfeng-verify-docpath.json")
+		path := filepath.Join(os.TempDir(), "goswagger-verify-docpath.json")
 		if err := os.WriteFile(path, []byte(`{"openapi":"3.0.0","info":{"title":"from-file"}}`), 0o644); err != nil {
 			return err
 		}
 		defer os.Remove(path)
 
-		handler := qingfeng.HTTPHandler(qingfeng.Config{
+		handler := goswagger.HTTPHandler(goswagger.Config{
 			BasePath: "/doc",
 			DocPath:  path,
 			DocJSON:  []byte(`{"openapi":"3.0.0","info":{"title":"from-json"}}`),
@@ -576,13 +576,13 @@ func checkConfigAndSources(r *report, spec map[string]interface{}) {
 	})
 
 	r.check("DocPath 从文件读取文档", func() error {
-		path := filepath.Join(os.TempDir(), "qingfeng-verify-docpath2.json")
+		path := filepath.Join(os.TempDir(), "goswagger-verify-docpath2.json")
 		if err := os.WriteFile(path, []byte(`{"openapi":"3.0.0","info":{"title":"from-file"}}`), 0o644); err != nil {
 			return err
 		}
 		defer os.Remove(path)
 
-		handler := qingfeng.HTTPHandler(qingfeng.Config{BasePath: "/doc", DocPath: path})
+		handler := goswagger.HTTPHandler(goswagger.Config{BasePath: "/doc", DocPath: path})
 		if body := get(handler, "/doc/openapi.json").Body.String(); !strings.Contains(body, "from-file") {
 			return fmt.Errorf("返回的是 %s", body)
 		}
@@ -590,7 +590,7 @@ func checkConfigAndSources(r *report, spec map[string]interface{}) {
 	})
 
 	r.check("无任何文档来源时返回 404 与说明", func() error {
-		handler := qingfeng.HTTPHandler(qingfeng.Config{BasePath: "/doc"})
+		handler := goswagger.HTTPHandler(goswagger.Config{BasePath: "/doc"})
 		rec := get(handler, "/doc/openapi.json")
 		if rec.Code != http.StatusNotFound {
 			return fmt.Errorf("返回 %d，期望 404", rec.Code)
@@ -605,7 +605,7 @@ func checkConfigAndSources(r *report, spec map[string]interface{}) {
 		cfg := withDocJSON(docConfig(), spec)
 		cfg.BasePath = "/apidoc"
 
-		handler := qingfeng.HTTPHandler(cfg)
+		handler := goswagger.HTTPHandler(cfg)
 		if rec := get(handler, "/apidoc/config.json"); rec.Code != http.StatusOK {
 			return fmt.Errorf("/apidoc/config.json 返回 %d", rec.Code)
 		}
@@ -616,7 +616,7 @@ func checkConfigAndSources(r *report, spec map[string]interface{}) {
 	})
 
 	r.check("Swagger 2.0 文档被转换为 OpenAPI 3", func() error {
-		handler := qingfeng.HTTPHandler(qingfeng.Config{
+		handler := goswagger.HTTPHandler(goswagger.Config{
 			BasePath: "/doc",
 			DocJSON: []byte(`{
 				"swagger": "2.0",
@@ -724,9 +724,9 @@ func checkFrameworkAgnostic(r *report, spec map[string]interface{}) {
 		cfg.BasePath = "/doc"
 
 		engine := gin.New()
-		engine.GET("/doc/*any", qingfeng.Handler(cfg))
+		engine.GET("/doc/*any", goswagger.Handler(cfg))
 
-		plain := qingfeng.HTTPHandler(cfg)
+		plain := goswagger.HTTPHandler(cfg)
 
 		for _, target := range []string{"/doc/config.json", "/doc/openapi.json", "/doc/?theme=minimal"} {
 			viaGin := get(engine, target)
@@ -746,7 +746,7 @@ func checkFrameworkAgnostic(r *report, spec map[string]interface{}) {
 		cfg.BasePath = "/group-doc"
 
 		engine := gin.New()
-		qingfeng.RegisterRoutes(engine.Group("/group-doc"), cfg)
+		goswagger.RegisterRoutes(engine.Group("/group-doc"), cfg)
 
 		if rec := get(engine, "/group-doc/config.json"); rec.Code != http.StatusOK {
 			return fmt.Errorf("返回 %d", rec.Code)
@@ -756,7 +756,7 @@ func checkFrameworkAgnostic(r *report, spec map[string]interface{}) {
 }
 
 // withDocJSON 复用已生成的文档，避免重复触发生成器。
-func withDocJSON(cfg qingfeng.Config, spec map[string]interface{}) qingfeng.Config {
+func withDocJSON(cfg goswagger.Config, spec map[string]interface{}) goswagger.Config {
 	raw, _ := json.Marshal(spec)
 	cfg.AutoGenerate = false
 	cfg.DocJSON = raw

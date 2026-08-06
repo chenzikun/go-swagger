@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 在两套依赖组合下运行同一份能力验证，确认青锋与 Go 版本无关：
+# 在两套依赖组合下运行同一份能力验证，确认 GoSwagger 与 Go 版本无关：
 #
 #   baseline  go.mod      go 1.22 + gin v1.10.1  （项目声明的最低版本）
 #   forward   modern.mod  go 1.25 + gin v1.12.0  （最新依赖，前向兼容检查）

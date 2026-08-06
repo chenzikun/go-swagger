@@ -18,7 +18,33 @@ on:
         type: string
 
 jobs:
+  verify:
+    name: Example Verification
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go 1.22
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache-dependency-path: verify/go.sum
+
+      - name: Verify baseline (go 1.22 + gin v1.10.1)
+        working-directory: verify
+        run: |
+          rm -rf docs
+          go run .
+
+      - name: Verify forward (go 1.25 + gin v1.12.0)
+        working-directory: verify
+        run: |
+          rm -rf docs
+          env GOTOOLCHAIN=go1.25.0 GOSUMDB=sum.golang.org go run -modfile=modern.mod .
+
   release:
+    needs: verify
     runs-on: ubuntu-latest
     permissions:
       contents: write
