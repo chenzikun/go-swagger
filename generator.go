@@ -47,6 +47,9 @@ func generateSpec(cfg Config) ([]byte, error) {
 		Title:       cfg.Title,
 		Description: cfg.Description,
 		Version:     cfg.Version,
+		// 注意：Config.BasePath 是文档路由前缀（/doc），不是 API 的 base path，
+		// 所以只传 Host，servers 的路径部分仍取 @BasePath 注解
+		Host: cfg.Host,
 	}
 
 	if genCfg.SearchDir == "" {
@@ -70,15 +73,15 @@ func runBuiltinGenerator(cfg generatorConfig) ([]byte, error) {
 
 	// 配置 swag 生成器
 	genConfig := &gen.Config{
-		SearchDir:          cfg.SearchDir,
-		MainAPIFile:        cfg.MainFile,
-		OutputDir:          cfg.OutputDir,
-		OutputTypes:        []string{"json"}, // 只生成 JSON
-		PropNamingStrategy: "camelcase",
-		ParseDepth:         cfg.ParseDepth,
-		ParseDependency:    1, // 解析依赖中的 models
+		SearchDir:           cfg.SearchDir,
+		MainAPIFile:         cfg.MainFile,
+		OutputDir:           cfg.OutputDir,
+		OutputTypes:         []string{"json"}, // 只生成 JSON
+		PropNamingStrategy:  "camelcase",
+		ParseDepth:          cfg.ParseDepth,
+		ParseDependency:     1, // 解析依赖中的 models
 		GenerateOpenAPI3Doc: cfg.OpenAPI3,
-		ParseGoList:        true,
+		ParseGoList:         true,
 	}
 
 	g := gen.New()
@@ -106,6 +109,16 @@ func runBuiltinGenerator(cfg generatorConfig) ([]byte, error) {
 	// 如果配置了标题等信息，更新文档
 	if cfg.Title != "" || cfg.Description != "" || cfg.Version != "" {
 		data = updateSpecInfo(data, cfg)
+	}
+
+	// 修正 swag rc 版产出里不合规的部分（详见 spec_normalize.go）
+	if cfg.OpenAPI3 {
+		data = normalizeSpec(data, cfg)
+
+		// 落盘的也必须是修正后的版本，否则提交 docs/ 或拿它做代码生成的人会拿到坏文档
+		if err := os.WriteFile(specPath, data, 0644); err != nil {
+			log.Printf("[QingFeng] 警告: 修正后的文档回写失败，%s 仍是生成器原始输出: %v", specPath, err)
+		}
 	}
 
 	log.Printf("[QingFeng] API 文档生成成功: %s\n", specPath)

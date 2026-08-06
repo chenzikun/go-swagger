@@ -1,393 +1,211 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"net/http"
+	"os"
 
-	"github.com/gin-gonic/gin"
 	qingfeng "github.com/buyfakett/qingfeng"
+	"github.com/gin-gonic/gin"
 )
 
-// @title Example API
-// @version 1.0
-// @description This is a sample server.
-// @host localhost:8080
-// @BasePath /api/v1
+// @title QingFeng 能力验证 API
+// @version 3.0.0
+// @description example2 用于验证青锋的文档生成与 UI 托管能力
+// @host localhost:8081
+// @BasePath /api/v2
 
 func main() {
-	r := gin.Default()
+	serve := flag.Bool("serve", false, "启动 HTTP 服务而不是执行能力验证")
+	addr := flag.String("addr", ":8081", "-serve 模式监听地址")
+	flag.Parse()
 
-	// 注册青锋文档 UI
-	// 方式1: 使用内置生成器（推荐，零依赖）
-	r.GET("/doc/*any", qingfeng.Handler(qingfeng.Config{
-		Title:        "示例项目 API",
-		Description:  "这是一个示例项目的 API 文档 - 使用内置生成器自动生成 OpenAPI 3.0",
-		Version:      "2.0.0",
-		BasePath:     "/doc",
-		AutoGenerate: true, // 启用内置生成器，无需安装 swag CLI
-		EnableDebug:  true,
-		UITheme:      qingfeng.ThemeModern,
-
-		// 多环境配置（可选）
-		Environments: []qingfeng.Environment{
-			{Name: "本地开发", BaseURL: "/api/v1"},
-			{Name: "测试环境", BaseURL: "https://test-api.example.com/api/v1"},
-			{Name: "生产环境", BaseURL: "https://api.example.com/api/v1"},
-		},
-	}))
-
-	// 方式2: 使用已有的 swagger.json 文件
-	// r.GET("/doc/*any", qingfeng.Handler(qingfeng.Config{
-	// 	DocPath: "./docs/swagger.json",
-	// }))
-
-	// API routes
-	api := r.Group("/api/v1")
-	{
-		// 认证接口
-		api.POST("/auth/login", login)
-		api.POST("/auth/logout", logout)
-
-		// 用户接口 (需要认证)
-		api.GET("/users", getUsers)
-		api.GET("/users/:id", getUser)
-		api.POST("/users", createUser)
-		api.PUT("/users/:id", updateUser)
-		api.DELETE("/users/:id", deleteUser)
-		
-		// 节点分组接口
-		api.POST("/node/groups", createNodeGroup)
-		
-		// 文件上传接口
-		api.POST("/upload/avatar", uploadAvatar)
-		api.POST("/upload/files", uploadFiles)
-		
-		// 文件下载接口
-		api.GET("/download/pdf", downloadPDF)
-		api.GET("/download/excel", downloadExcel)
-		api.GET("/download/image", downloadImage)
+	if *serve {
+		runServer(*addr)
+		return
 	}
 
-	r.Run(":8080")
+	if !runVerification(os.Stdout) {
+		os.Exit(1)
+	}
 }
 
-// User model
-type User struct {
-	ID    int    `json:"id" example:"1"`
+// runServer 以 Gin 托管青锋 UI，便于人工浏览三套主题。
+func runServer(addr string) {
+	r := gin.Default()
+	r.GET("/doc/*any", qingfeng.Handler(docConfig()))
+	registerRoutes(r)
+
+	fmt.Printf("QingFeng UI: http://localhost%s/doc/\n", addr)
+	if err := r.Run(addr); err != nil {
+		fmt.Fprintln(os.Stderr, "server error:", err)
+		os.Exit(1)
+	}
+}
+
+// docConfig 是被验证的目标配置，尽量覆盖 Config 的各个字段。
+func docConfig() qingfeng.Config {
+	persist := false
+	return qingfeng.Config{
+		Title:       "QingFeng 能力验证",
+		Description: "由 example2 生成的 OpenAPI 3.0 文档",
+		Version:     "3.0.0",
+		// 故意与 @host 注解不同，用于检查 Config.Host 是否真的会写进 servers
+		Host:          "api.verify.local:9999",
+		BasePath:      "/doc",
+		AutoGenerate:  true,
+		EnableDebug:   true,
+		DarkMode:      true,
+		UITheme:       qingfeng.ThemeModern,
+		PersistParams: &persist,
+		Logo:          "https://example.com/logo.png",
+		LogoLink:      "https://github.com/buyfakett/qingfeng",
+		GlobalHeaders: []qingfeng.Header{
+			{Key: "X-Api-Key", Value: "verify-key"},
+		},
+		Environments: []qingfeng.Environment{
+			{Name: "本地", BaseURL: "/api/v2"},
+			{Name: "生产", BaseURL: "https://api.example.com/api/v2"},
+		},
+	}
+}
+
+func registerRoutes(r *gin.Engine) {
+	api := r.Group("/api/v2")
+	{
+		api.GET("/articles", listArticles)
+		api.GET("/articles/:id", getArticle)
+		api.POST("/articles", createArticle)
+		api.DELETE("/articles/:id", deleteArticle)
+		api.POST("/articles/import", importArticles)
+		api.GET("/articles/export", exportArticles)
+	}
+}
+
+// Article 文章模型
+type Article struct {
+	ID     int      `json:"id" example:"1"`
+	Title  string   `json:"title" example:"青锋入门"`
+	Author Author   `json:"author"`
+	Tags   []string `json:"tags" example:"go,swagger"`
+}
+
+// Author 作者模型，用于验证嵌套 schema 的 $ref 生成
+type Author struct {
 	Name  string `json:"name" example:"张三"`
 	Email string `json:"email" example:"zhangsan@example.com"`
-	Age   int    `json:"age" example:"25"`
 }
 
-// Response model
-type Response struct {
+// Envelope 统一响应包装
+type Envelope struct {
 	Code    int         `json:"code" example:"200"`
 	Message string      `json:"message" example:"success"`
 	Data    interface{} `json:"data"`
 }
 
-// LoginRequest 登录请求
-type LoginRequest struct {
-	Username string `json:"username" example:"admin"`
-	Password string `json:"password" example:"123456"`
+// CreateArticleRequest 创建文章请求
+type CreateArticleRequest struct {
+	Title  string   `json:"title" example:"青锋入门"`
+	Author Author   `json:"author"`
+	Tags   []string `json:"tags" example:"go,swagger"`
 }
 
-// LoginResponse 登录响应
-type LoginResponse struct {
-	Token     string `json:"token" example:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."`
-	ExpiresIn int    `json:"expires_in" example:"7200"`
+// ImportResult 导入结果
+type ImportResult struct {
+	Filename string `json:"filename" example:"articles.csv"`
+	Rows     int    `json:"rows" example:"42"`
 }
 
-// @Summary 获取用户列表
-// @Description 获取所有用户的列表
-// @Tags Admin-User
-// @Accept json
+// @Summary 文章列表
+// @Description 分页查询文章
+// @Tags Article
 // @Produce json
 // @Param page query int false "页码" default(1)
 // @Param size query int false "每页数量" default(10)
-// @Success 200 {object} Response{data=[]User}
-// @Router /users [get]
-func getUsers(c *gin.Context) {
-	users := []User{
-		{ID: 1, Name: "张三", Email: "zhangsan@example.com", Age: 25},
-		{ID: 2, Name: "李四", Email: "lisi@example.com", Age: 30},
+// @Param keyword query string false "标题关键字"
+// @Success 200 {object} Envelope{data=[]Article}
+// @Router /articles [get]
+func listArticles(c *gin.Context) {
+	articles := []Article{
+		{ID: 1, Title: "青锋入门", Author: Author{Name: "张三", Email: "zhangsan@example.com"}, Tags: []string{"go"}},
 	}
-	c.JSON(http.StatusOK, Response{Code: 200, Message: "success", Data: users})
+	c.JSON(http.StatusOK, Envelope{Code: 200, Message: "success", Data: articles})
 }
 
-// @Summary 获取单个用户
-// @Description 根据ID获取用户详情
-// @Tags Admin-User
-// @Accept json
+// @Summary 文章详情
+// @Tags Article
 // @Produce json
-// @Param id path int true "用户ID"
-// @Success 200 {object} Response{data=User}
-// @Failure 404 {object} Response
-// @Router /users/{id} [get]
-func getUser(c *gin.Context) {
-	user := User{ID: 1, Name: "张三", Email: "zhangsan@example.com", Age: 25}
-	c.JSON(http.StatusOK, Response{Code: 200, Message: "success", Data: user})
+// @Param id path int true "文章ID"
+// @Success 200 {object} Envelope{data=Article}
+// @Failure 404 {object} Envelope
+// @Router /articles/{id} [get]
+func getArticle(c *gin.Context) {
+	article := Article{ID: 1, Title: "青锋入门", Author: Author{Name: "张三"}}
+	c.JSON(http.StatusOK, Envelope{Code: 200, Message: "success", Data: article})
 }
 
-// @Summary 创建用户
-// @Description 创建一个新用户
-// @Tags Admin-User
+// @Summary 创建文章
+// @Tags Article
 // @Accept json
 // @Produce json
-// @Param user body User true "用户信息"
-// @Success 200 {object} Response{data=User}
-// @Failure 400 {object} Response
-// @Router /users [post]
-func createUser(c *gin.Context) {
-	var user User
-	if err := c.ShouldBindJSON(&user); err != nil {
-		c.JSON(http.StatusBadRequest, Response{Code: 400, Message: err.Error()})
+// @Param X-Tenant header string true "租户标识" Enums(alpha, beta) default(alpha)
+// @Param dry_run header bool false "只校验不落库" default(false)
+// @Param request body CreateArticleRequest true "文章内容"
+// @Success 201 {object} Envelope{data=Article}
+// @Failure 400 {object} Envelope
+// @Router /articles [post]
+func createArticle(c *gin.Context) {
+	var req CreateArticleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, Envelope{Code: 400, Message: err.Error()})
 		return
 	}
-	user.ID = 3
-	c.JSON(http.StatusOK, Response{Code: 200, Message: "success", Data: user})
+	c.JSON(http.StatusCreated, Envelope{Code: 201, Message: "created", Data: Article{
+		ID: 2, Title: req.Title, Author: req.Author, Tags: req.Tags,
+	}})
 }
 
-// @Summary 更新用户
-// @Description 更新用户信息
-// @Tags Admin-User
-// @Accept json
-// @Produce json
-// @Param id path int true "用户ID"
-// @Param user body User true "用户信息"
-// @Success 200 {object} Response{data=User}
-// @Failure 400 {object} Response
-// @Router /users/{id} [put]
-func updateUser(c *gin.Context) {
-	var user User
-	if err := c.ShouldBindJSON(&user); err != nil {
-		c.JSON(http.StatusBadRequest, Response{Code: 400, Message: err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, Response{Code: 200, Message: "success", Data: user})
-}
-
-// @Summary 删除用户
-// @Description 删除指定用户
-// @Tags Admin-User
-// @Accept json
+// @Summary 删除文章
+// @Tags Article
 // @Produce json
 // @Param Authorization header string true "Bearer Token"
-// @Param id path int true "用户ID"
-// @Success 200 {object} Response
-// @Failure 404 {object} Response
-// @Router /users/{id} [delete]
-func deleteUser(c *gin.Context) {
-	c.JSON(http.StatusOK, Response{Code: 200, Message: "删除成功"})
+// @Param id path int true "文章ID"
+// @Success 200 {object} Envelope
+// @Router /articles/{id} [delete]
+func deleteArticle(c *gin.Context) {
+	c.JSON(http.StatusOK, Envelope{Code: 200, Message: "deleted"})
 }
 
-// @Summary 用户登录
-// @Description 用户登录获取 Token
-// @Tags Admin-Auth
-// @Accept json
-// @Produce json
-// @Param request body LoginRequest true "登录信息"
-// @Success 200 {object} Response{data=LoginResponse}
-// @Failure 400 {object} Response
-// @Router /auth/login [post]
-func login(c *gin.Context) {
-	var req LoginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, Response{Code: 400, Message: err.Error()})
-		return
-	}
-
-	// 模拟验证 (实际项目中应该验证用户名密码)
-	if req.Username == "" || req.Password == "" {
-		c.JSON(http.StatusBadRequest, Response{Code: 400, Message: "用户名或密码不能为空"})
-		return
-	}
-
-	// 返回模拟的 Token
-	resp := LoginResponse{
-		Token:     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJ1c2VybmFtZSI6ImFkbWluIiwiZXhwIjoxNzM0NTAwMDAwfQ.qingfeng_mock_token",
-		ExpiresIn: 7200,
-	}
-	c.JSON(http.StatusOK, Response{Code: 200, Message: "登录成功", Data: resp})
-}
-
-// @Summary 用户登出
-// @Description 用户登出，使 Token 失效
-// @Tags Admin-Auth
-// @Produce json
-// @Param Authorization header string true "Bearer Token"
-// @Success 200 {object} Response
-// @Router /auth/logout [post]
-func logout(c *gin.Context) {
-	c.JSON(http.StatusOK, Response{Code: 200, Message: "登出成功"})
-}
-
-// NodeGroupRequest 节点分组请求
-type NodeGroupRequest struct {
-	GroupName string `json:"group_name" example:"测试分组"`
-	RouteType int    `json:"route_type" example:"1" enums:"0,1"`
-	Enabled   bool   `json:"enabled" example:"true"`
-	AutoStart bool   `json:"auto_start" example:"false"`
-}
-
-// @Summary 创建节点分组
-// @Description 创建一个新的节点分组，route_type: 0-普通路线, 1-优质路线
-// @Tags Node
-// @Accept json
-// @Produce json
-// @Param enable header bool true "true-启动长连接，false-停止长连接" Enums(true, false) default(true)
-// @Param status header string true "启用状态" Enums(t1, t2, t3) default(t2)
-// @Param debug header bool false "调试模式" default(true)
-// @Param request body NodeGroupRequest true "分组信息"
-// @Success 200 {object} Response
-// @Failure 400 {object} Response
-// @Router /node/groups [post]
-func createNodeGroup(c *gin.Context) {
-	var req NodeGroupRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, Response{Code: 400, Message: "参数错误: " + err.Error()})
-		return
-	}
-	
-	// 验证 route_type 必须是数字类型
-	c.JSON(http.StatusOK, Response{
-		Code:    200,
-		Message: "创建成功",
-		Data: map[string]interface{}{
-			"group_name":      req.GroupName,
-			"route_type":      req.RouteType,
-			"route_type_type": fmt.Sprintf("%T", req.RouteType),
-		},
-	})
-}
-
-// UploadResponse 上传响应
-type UploadResponse struct {
-	Filename string `json:"filename" example:"avatar.png"`
-	Size     int64  `json:"size" example:"102400"`
-	URL      string `json:"url" example:"https://example.com/uploads/avatar.png"`
-}
-
-// @Summary 上传头像
-// @Description 上传用户头像图片
-// @Tags Upload
+// @Summary 导入文章
+// @Description 通过 CSV 批量导入，用于验证 multipart/form-data 的文档生成
+// @Tags Article
 // @Accept multipart/form-data
 // @Produce json
-// @Param file formData file true "头像文件"
-// @Param user_id formData int true "用户ID"
-// @Success 200 {object} Response{data=UploadResponse}
-// @Failure 400 {object} Response
-// @Router /upload/avatar [post]
-func uploadAvatar(c *gin.Context) {
+// @Param file formData file true "CSV 文件"
+// @Param overwrite formData bool false "覆盖同名文章" default(false)
+// @Success 200 {object} Envelope{data=ImportResult}
+// @Failure 400 {object} Envelope
+// @Router /articles/import [post]
+func importArticles(c *gin.Context) {
 	file, err := c.FormFile("file")
 	if err != nil {
-		c.JSON(http.StatusBadRequest, Response{Code: 400, Message: "请选择文件: " + err.Error()})
+		c.JSON(http.StatusBadRequest, Envelope{Code: 400, Message: "请选择文件: " + err.Error()})
 		return
 	}
-	
-	userID := c.PostForm("user_id")
-	if userID == "" {
-		c.JSON(http.StatusBadRequest, Response{Code: 400, Message: "用户ID不能为空"})
-		return
-	}
-	
-	resp := UploadResponse{
-		Filename: file.Filename,
-		Size:     file.Size,
-		URL:      "https://example.com/uploads/" + file.Filename,
-	}
-	c.JSON(http.StatusOK, Response{Code: 200, Message: "上传成功", Data: resp})
+	c.JSON(http.StatusOK, Envelope{Code: 200, Message: "success", Data: ImportResult{
+		Filename: file.Filename, Rows: 42,
+	}})
 }
 
-// @Summary 批量上传文件
-// @Description 批量上传多个文件
-// @Tags Upload
-// @Accept multipart/form-data
-// @Produce json
-// @Param files formData file true "文件列表"
-// @Param description formData string false "文件描述"
-// @Success 200 {object} Response{data=[]UploadResponse}
-// @Failure 400 {object} Response
-// @Router /upload/files [post]
-func uploadFiles(c *gin.Context) {
-	form, err := c.MultipartForm()
-	if err != nil {
-		c.JSON(http.StatusBadRequest, Response{Code: 400, Message: "解析表单失败: " + err.Error()})
-		return
-	}
-	
-	files := form.File["files"]
-	if len(files) == 0 {
-		c.JSON(http.StatusBadRequest, Response{Code: 400, Message: "请选择文件"})
-		return
-	}
-	
-	var results []UploadResponse
-	for _, file := range files {
-		results = append(results, UploadResponse{
-			Filename: file.Filename,
-			Size:     file.Size,
-			URL:      "https://example.com/uploads/" + file.Filename,
-		})
-	}
-	
-	c.JSON(http.StatusOK, Response{Code: 200, Message: "上传成功", Data: results})
-}
-
-// @Summary 下载PDF文件
-// @Description 下载示例PDF文件
-// @Tags Download
-// @Produce application/pdf
-// @Success 200 {file} file "PDF文件"
-// @Router /download/pdf [get]
-func downloadPDF(c *gin.Context) {
-	// 模拟生成一个简单的PDF内容
-	pdfContent := []byte("%PDF-1.4\n1 0 obj\n<<\n/Type /Catalog\n/Pages 2 0 R\n>>\nendobj\n2 0 obj\n<<\n/Type /Pages\n/Kids [3 0 R]\n/Count 1\n>>\nendobj\n3 0 obj\n<<\n/Type /Page\n/Parent 2 0 R\n/MediaBox [0 0 612 792]\n>>\nendobj\nxref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \ntrailer\n<<\n/Size 4\n/Root 1 0 R\n>>\nstartxref\n199\n%%EOF")
-	
-	c.Header("Content-Disposition", "attachment; filename=example.pdf")
-	c.Header("Content-Type", "application/pdf")
-	c.Header("Content-Length", fmt.Sprintf("%d", len(pdfContent)))
-	c.Data(http.StatusOK, "application/pdf", pdfContent)
-}
-
-// @Summary 下载Excel文件
-// @Description 下载示例Excel文件
-// @Tags Download
-// @Produce application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
-// @Param filename query string false "文件名" default(data.xlsx)
-// @Success 200 {file} file "Excel文件"
-// @Router /download/excel [get]
-func downloadExcel(c *gin.Context) {
-	filename := c.DefaultQuery("filename", "data.xlsx")
-	
-	// 模拟Excel文件内容（实际项目中应该使用excelize等库生成）
-	excelContent := []byte("PK\x03\x04 Excel mock content for testing file download")
-	
-	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%s", filename))
-	c.Header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-	c.Header("Content-Length", fmt.Sprintf("%d", len(excelContent)))
-	c.Data(http.StatusOK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", excelContent)
-}
-
-// @Summary 下载图片
-// @Description 下载示例图片文件
-// @Tags Download
-// @Produce image/png
-// @Success 200 {file} file "图片文件"
-// @Router /download/image [get]
-func downloadImage(c *gin.Context) {
-	// 1x1 透明PNG图片
-	pngContent := []byte{
-		0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
-		0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-		0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
-		0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-		0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
-		0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
-	}
-	
-	c.Header("Content-Disposition", "attachment; filename=example.png")
-	c.Header("Content-Type", "image/png")
-	c.Header("Content-Length", fmt.Sprintf("%d", len(pngContent)))
-	c.Data(http.StatusOK, "image/png", pngContent)
+// @Summary 导出文章
+// @Description 导出为 CSV，用于验证 {file} 响应的文档生成
+// @Tags Article
+// @Produce text/csv
+// @Param keyword query string false "标题关键字"
+// @Success 200 {file} file "CSV 文件"
+// @Router /articles/export [get]
+func exportArticles(c *gin.Context) {
+	c.Header("Content-Disposition", "attachment; filename=articles.csv")
+	c.Data(http.StatusOK, "text/csv", []byte("id,title\n1,青锋入门\n"))
 }

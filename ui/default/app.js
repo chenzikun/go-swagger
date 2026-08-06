@@ -551,7 +551,7 @@ function saveResponse(status, time, content, isError) {
 }
 
 function renderParameters(api) {
-    const params = api.parameters || [];
+    const params = [...(api.parameters || []), ...formParamsFromRequestBody(api.requestBody)];
     const tbody = document.getElementById('params-table');
     const noParams = document.getElementById('no-params');
     
@@ -562,22 +562,31 @@ function renderParameters(api) {
     }
     
     noParams.classList.add('hidden');
-    tbody.innerHTML = params.map(p => `
+    tbody.innerHTML = params.map(p => {
+        // 带上 format 才能区分 string/binary（文件）、integer/int64、string/date-time 等
+        const type = p.type || p.schema?.type || 'object';
+        const format = p.format || p.schema?.format;
+        const typeLabel = format ? `${type} (${format})` : type;
+        return `
         <tr style="border-bottom: 1px solid var(--border)">
             <td class="py-2 px-3 font-mono text-blue-500">${p.name}</td>
             <td class="py-2 px-3"><span class="px-2 py-0.5 rounded text-xs" style="background: var(--bg-tertiary)">${p.in}</span></td>
-            <td class="py-2 px-3">${p.type || p.schema?.type || 'object'}</td>
+            <td class="py-2 px-3">${typeLabel}</td>
             <td class="py-2 px-3">${p.required ? '<span class="text-red-500">*必填</span>' : '可选'}</td>
             <td class="py-2 px-3" style="color: var(--text-secondary)">${p.description || '-'}</td>
         </tr>
-    `).join('');
+    `;
+    }).join('');
 }
 
 function renderRequestBody(api) {
     const section = document.getElementById('request-body-section');
     const content = document.getElementById('request-body-content');
     
-    if (!api.requestBody && !api.parameters?.some(p => p.in === 'body')) {
+    // 表单类型的 requestBody 以参数表格呈现，这里只负责 JSON 请求体
+    const hasJSONBody = api.requestBody?.content?.['application/json'] ||
+        api.parameters?.some(p => p.in === 'body');
+    if (!hasJSONBody) {
         section.classList.add('hidden');
         return;
     }
@@ -863,8 +872,30 @@ function syntaxHighlight(json) {
     });
 }
 
+// formParamsFromRequestBody 把表单类型的 requestBody 展开成 in: 'formData' 的参数。
+//
+// Swagger 2.0 用 in: formData 描述表单字段和文件上传，OpenAPI 3 改成放在 requestBody 的
+// multipart/form-data 下。这里统一成前者，下面的渲染和发送逻辑只需处理一种形态。
+function formParamsFromRequestBody(requestBody) {
+    const content = requestBody?.content;
+    if (!content) return [];
+
+    const media = content['multipart/form-data'] || content['application/x-www-form-urlencoded'];
+    const schema = media?.schema ? resolveSchemaFull(media.schema) : null;
+    if (!schema?.properties) return [];
+
+    const required = schema.required || [];
+    return Object.entries(schema.properties).map(([name, prop]) => ({
+        name,
+        in: 'formData',
+        required: required.includes(name),
+        description: prop.description,
+        schema: prop,
+    }));
+}
+
 function renderDebugPanel(api, path) {
-    const params = api.parameters || [];
+    const params = [...(api.parameters || []), ...formParamsFromRequestBody(api.requestBody)];
     const container = document.getElementById('debug-params-container');
     const bodyContainer = document.getElementById('debug-body-container');
     
@@ -876,12 +907,17 @@ function renderDebugPanel(api, path) {
     const nonBodyParams = params.filter(p => p.in !== 'body');
     if (nonBodyParams.length > 0) {
         container.innerHTML = nonBodyParams.map(p => {
+            // Swagger 2.0 把 type/enum/default 放在参数上，OpenAPI 3 放在 schema 下，两种都要认
+            const paramSchema = p.schema || {};
+            const paramType = p.type || paramSchema.type || 'string';
+            const paramEnum = p.enum || paramSchema.enum;
+            const paramDefault = p.default !== undefined ? p.default : paramSchema.default;
             // 优先使用保存的值，其次使用参数的默认值
-            const savedValue = savedData.params?.[p.name] !== undefined ? savedData.params[p.name] : (p.default !== undefined ? String(p.default) : '');
+            const savedValue = savedData.params?.[p.name] !== undefined ? savedData.params[p.name] : (paramDefault !== undefined ? String(paramDefault) : '');
             // 参数启用状态：默认必填参数启用，可选参数也启用
             const isEnabled = savedData.paramEnabled?.[p.name] !== undefined ? savedData.paramEnabled[p.name] : true;
-            const isFileParam = p.in === 'formData' && p.type === 'file';
-            const paramType = p.type || 'string';
+            // OpenAPI 3 没有 in: formData，文件用 string + format: binary 表示
+            const isFileParam = (p.in === 'formData' && p.type === 'file') || paramType === 'file' || paramSchema.format === 'binary';
             return `
             <div class="mb-3 flex items-start gap-2">
                 <input type="checkbox" class="mt-2.5 w-4 h-4 cursor-pointer" 
@@ -907,13 +943,13 @@ function renderDebugPanel(api, path) {
                                onchange="updateFileList(this)">
                         <div class="file-list mt-2 text-sm" style="color: var(--text-secondary)"></div>
                     </div>
-                    ` : p.enum ? `
+                    ` : paramEnum ? `
                     <select class="input-field w-full rounded-lg px-3 py-2" 
                            data-param="${p.name}" data-in="${p.in}" data-type="${paramType}"
                            ${isEnabled ? '' : 'disabled'}
                            onchange="saveDebugParam('${p.name}', this.value)">
                         <option value="">-- 请选择 --</option>
-                        ${p.enum.map(v => `<option value="${escapeHtml(String(v))}" ${String(v) === String(savedValue) ? 'selected' : ''}>${escapeHtml(String(v))}</option>`).join('')}
+                        ${paramEnum.map(v => `<option value="${escapeHtml(String(v))}" ${String(v) === String(savedValue) ? 'selected' : ''}>${escapeHtml(String(v))}</option>`).join('')}
                     </select>
                     ` : paramType === 'boolean' ? `
                     <select class="input-field w-full rounded-lg px-3 py-2" 
@@ -939,7 +975,8 @@ function renderDebugPanel(api, path) {
         container.innerHTML = '';
     }
     
-    const hasBody = api.requestBody || params.some(p => p.in === 'body');
+    // 表单类型的 requestBody 已经展开成 formData 参数，不需要再渲染 JSON 请求体
+    const hasBody = api.requestBody?.content?.['application/json'] || params.some(p => p.in === 'body');
     if (hasBody) {
         bodyContainer.classList.remove('hidden');
         const bodyParam = params.find(p => p.in === 'body');

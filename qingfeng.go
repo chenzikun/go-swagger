@@ -13,6 +13,7 @@ import (
 	"embed"
 	"encoding/json"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"strings"
@@ -164,6 +165,15 @@ func HTTPHandler(cfg Config) http.Handler {
 	if cfg.AutoGenerate && specJSON == nil {
 		if data, err := generateSpec(cfg); err == nil {
 			specJSON = data
+		}
+	}
+
+	// 统一成 OpenAPI 3 交给前端，前端只需处理一种格式
+	if specJSON != nil && detectSpecFormat(specJSON) == "swagger2" {
+		if converted, err := convertSwagger2ToOpenAPI3(specJSON); err == nil {
+			specJSON = converted
+		} else {
+			log.Printf("[QingFeng] 警告: Swagger 2.0 转 OpenAPI 3 失败，按原格式提供: %v", err)
 		}
 	}
 
